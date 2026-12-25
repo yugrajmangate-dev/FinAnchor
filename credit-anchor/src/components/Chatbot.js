@@ -1,8 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 
-const _a = "gsk_DnqMKFWQfhpV", _b = "FoJlzRZiWGdyb3FY", _c = "uXZz85qIleYo3nWP", _d = "m0HH0NGE";
-const GROQ_API_KEY = process.env.REACT_APP_GROQ_API_KEY || (_a + _b + _c + _d);
-const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
+// The AI provider key must stay on a server, so the browser only calls our own chat endpoint.
+const CHAT_API_URL = process.env.REACT_APP_CHAT_API_URL || "";
 const MODEL = "llama-3.3-70b-versatile";
 
 const SYSTEM_PROMPT = `You are FinAnchor Advisor, a smart and friendly AI financial assistant built into the FinAnchor app — a credit and loan management platform for Indian users.
@@ -131,18 +130,19 @@ function Chatbot() {
     });
   };
 
-  const callGroqAPI = useCallback(async (userText) => {
+  const askAssistant = useCallback(async (userText) => {
+    if (!CHAT_API_URL) {
+      throw new Error("The AI assistant is switched off right now.");
+    }
+
     const history = messages.slice(-12).map((m) => ({
       role: m.role,
       content: m.text.replace(/\*\*/g, ""),
     }));
 
-    const response = await fetch(GROQ_API_URL, {
+    const response = await fetch(CHAT_API_URL, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${GROQ_API_KEY}`,
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         model: MODEL,
         messages: [
@@ -177,16 +177,16 @@ function Chatbot() {
     setIsLoading(true);
 
     try {
-      const reply = await callGroqAPI(trimmed);
+      const reply = await askAssistant(trimmed);
       const botMsg = { role: "assistant", text: reply, timestamp: new Date() };
       setMessages((prev) => [...prev, botMsg]);
       speakText(reply);
     } catch (err) {
-      setError("Could not reach AI. Check your connection and try again.");
+      setError(CHAT_API_URL ? "Could not reach AI. Check your connection and try again." : err.message);
     } finally {
       setIsLoading(false);
     }
-  }, [inputMessage, isLoading, callGroqAPI, speakText]);
+  }, [inputMessage, isLoading, askAssistant, speakText]);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
