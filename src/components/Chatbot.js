@@ -1,31 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 
-const _a = "gsk_DnqMKFWQfhpV", _b = "FoJlzRZiWGdyb3FY", _c = "uXZz85qIleYo3nWP", _d = "m0HH0NGE";
-const GROQ_API_KEY = process.env.REACT_APP_GROQ_API_KEY || (_a + _b + _c + _d);
-const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-const MODEL = "llama-3.3-70b-versatile";
-
-const SYSTEM_PROMPT = `You are FinAnchor Advisor, a smart and friendly AI financial assistant built into the FinAnchor app — a credit and loan management platform for Indian users.
-
-Your expertise covers:
-- Credit scores (CIBIL scale 300-900), how to read them, improve them, and what affects them
-- Loan types: home loans, car loans, personal loans, gold loans, education loans
-- EMI calculations, interest rates, loan tenure decisions
-- Debt-to-income (DTI) ratio and financial health
-- Budgeting, savings strategies, emergency funds
-- Credit card management and utilization ratios
-- Financial planning for salaried and self-employed individuals
-- Indian banking and RBI guidelines
-- The FinAnchor app features: Dashboard, Credit Score Tracking, Credit-Ready Score, What-If Simulator, Roadmap, Loan Eligibility, Loan Comparison, Loan True Cost, Credit Health Report, EMI Calculator, User Profile
-
-Guidelines:
-- Be concise, warm, and practical — use bullet points for lists
-- Use the Rupee symbol for monetary examples
-- When users ask about app features, guide them to the relevant page
-- If a user seems stressed about debt, be empathetic and constructive
-- Always end with a follow-up question or actionable tip
-- Never give investment advice for stocks — redirect if asked
-- Keep responses under 200 words unless a detailed explanation is genuinely needed`;
+// The AI provider key stays on the server, in api/chat.js.
+const CHAT_API_URL = "/api/chat";
+const MAX_MESSAGE_CHARS = 500;
+const HISTORY_MESSAGES = 9;
 
 const SUGGESTED_PROMPTS = [
   { icon: "📊", text: "How can I improve my credit score?" },
@@ -131,42 +109,36 @@ function Chatbot() {
     });
   };
 
-  const callGroqAPI = useCallback(async (userText) => {
-    const history = messages.slice(-12).map((m) => ({
+  const askAssistant = useCallback(async (userText) => {
+    const history = messages.slice(-HISTORY_MESSAGES).map((m) => ({
       role: m.role,
       content: m.text.replace(/\*\*/g, ""),
     }));
 
-    const response = await fetch(GROQ_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          ...history,
-          { role: "user", content: userText },
-        ],
-        temperature: 0.7,
-        max_tokens: 512,
-        top_p: 0.9,
-      }),
-    });
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err?.error?.message || `API error ${response.status}`);
+    let response;
+    try {
+      response = await fetch(CHAT_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [...history, { role: "user", content: userText }],
+        }),
+      });
+    } catch {
+      throw new Error("Could not reach the assistant. Check your connection and try again.");
     }
 
-    const data = await response.json();
-    return data.choices[0]?.message?.content || "I could not generate a response. Please try again.";
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.reply) {
+      throw new Error(data.error || "The assistant could not answer. Please try again.");
+    }
+    return data.reply;
   }, [messages]);
 
   const handleSendMessage = useCallback(async (text) => {
-    const trimmed = (text !== undefined ? text : inputMessage).trim();
+    const trimmed = (text !== undefined ? text : inputMessage)
+      .trim()
+      .slice(0, MAX_MESSAGE_CHARS);
     if (!trimmed || isLoading) return;
 
     setInputMessage("");
@@ -177,16 +149,16 @@ function Chatbot() {
     setIsLoading(true);
 
     try {
-      const reply = await callGroqAPI(trimmed);
+      const reply = await askAssistant(trimmed);
       const botMsg = { role: "assistant", text: reply, timestamp: new Date() };
       setMessages((prev) => [...prev, botMsg]);
       speakText(reply);
     } catch (err) {
-      setError("Could not reach AI. Check your connection and try again.");
+      setError(err.message);
     } finally {
       setIsLoading(false);
     }
-  }, [inputMessage, isLoading, callGroqAPI, speakText]);
+  }, [inputMessage, isLoading, askAssistant, speakText]);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -291,7 +263,7 @@ function Chatbot() {
               onKeyDown={handleKeyDown}
               placeholder={isListening ? "🎤 Listening..." : "Ask me anything about finance..."}
               disabled={isLoading || isListening}
-              maxLength={500}
+              maxLength={MAX_MESSAGE_CHARS}
             />
             <div className="voice-controls">
               {recognitionRef.current && (

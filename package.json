@@ -22,7 +22,8 @@
     "start": "npm start --prefix credit-anchor",
     "build": "npm run build --prefix credit-anchor",
     "test": "npm test --prefix credit-anchor",
-    "eject": "npm run eject --prefix credit-anchor"
+    "eject": "npm run eject --prefix credit-anchor",
+    "test:api": "node --test tests/chat.test.js"
   },
   "eslintConfig": {
     "extends": [
