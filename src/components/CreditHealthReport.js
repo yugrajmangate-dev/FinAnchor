@@ -137,10 +137,11 @@ function CreditHealthReport() {
       const savings = parseFloat(userData.savings) || 0;
 
       const financialData = [
-        `Monthly Income: ₹${income.toLocaleString()}`,
-        `Monthly Expenses: ₹${expenses.toLocaleString()}`,
-        `Total Debt: ₹${debt.toLocaleString()}`,
-        `Total Savings: ₹${savings.toLocaleString()}`,
+        // jsPDF's built-in fonts have no rupee sign.
+        `Monthly Income: Rs. ${income.toLocaleString('en-IN')}`,
+        `Monthly Expenses: Rs. ${expenses.toLocaleString('en-IN')}`,
+        `Total Debt: Rs. ${debt.toLocaleString('en-IN')}`,
+        `Total Savings: Rs. ${savings.toLocaleString('en-IN')}`,
         `Debt-to-Income Ratio: ${income > 0 ? ((debt / income) * 100).toFixed(1) : 0}%`,
         `Savings Rate: ${income > 0 ? ((savings / income) * 100).toFixed(1) : 0}% of income`
       ];
