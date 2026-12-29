@@ -1,30 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 
-// The AI provider key must stay on a server, so the browser only calls our own chat endpoint.
-const CHAT_API_URL = process.env.REACT_APP_CHAT_API_URL || "";
-const MODEL = "llama-3.3-70b-versatile";
-
-const SYSTEM_PROMPT = `You are FinAnchor Advisor, a smart and friendly AI financial assistant built into the FinAnchor app — a credit and loan management platform for Indian users.
-
-Your expertise covers:
-- Credit scores (CIBIL scale 300-900), how to read them, improve them, and what affects them
-- Loan types: home loans, car loans, personal loans, gold loans, education loans
-- EMI calculations, interest rates, loan tenure decisions
-- Debt-to-income (DTI) ratio and financial health
-- Budgeting, savings strategies, emergency funds
-- Credit card management and utilization ratios
-- Financial planning for salaried and self-employed individuals
-- Indian banking and RBI guidelines
-- The FinAnchor app features: Dashboard, Credit Score Tracking, Credit-Ready Score, What-If Simulator, Roadmap, Loan Eligibility, Loan Comparison, Loan True Cost, Credit Health Report, EMI Calculator, User Profile
-
-Guidelines:
-- Be concise, warm, and practical — use bullet points for lists
-- Use the Rupee symbol for monetary examples
-- When users ask about app features, guide them to the relevant page
-- If a user seems stressed about debt, be empathetic and constructive
-- Always end with a follow-up question or actionable tip
-- Never give investment advice for stocks — redirect if asked
-- Keep responses under 200 words unless a detailed explanation is genuinely needed`;
+// The AI provider key stays on the server, in api/chat.js.
+const CHAT_API_URL = "/api/chat";
+const MAX_MESSAGE_CHARS = 500;
+const HISTORY_MESSAGES = 9;
 
 const SUGGESTED_PROMPTS = [
   { icon: "📊", text: "How can I improve my credit score?" },
@@ -131,42 +110,35 @@ function Chatbot() {
   };
 
   const askAssistant = useCallback(async (userText) => {
-    if (!CHAT_API_URL) {
-      throw new Error("The AI assistant is switched off right now.");
-    }
-
-    const history = messages.slice(-12).map((m) => ({
+    const history = messages.slice(-HISTORY_MESSAGES).map((m) => ({
       role: m.role,
       content: m.text.replace(/\*\*/g, ""),
     }));
 
-    const response = await fetch(CHAT_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          ...history,
-          { role: "user", content: userText },
-        ],
-        temperature: 0.7,
-        max_tokens: 512,
-        top_p: 0.9,
-      }),
-    });
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err?.error?.message || `API error ${response.status}`);
+    let response;
+    try {
+      response = await fetch(CHAT_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [...history, { role: "user", content: userText }],
+        }),
+      });
+    } catch {
+      throw new Error("Could not reach the assistant. Check your connection and try again.");
     }
 
-    const data = await response.json();
-    return data.choices[0]?.message?.content || "I could not generate a response. Please try again.";
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.reply) {
+      throw new Error(data.error || "The assistant could not answer. Please try again.");
+    }
+    return data.reply;
   }, [messages]);
 
   const handleSendMessage = useCallback(async (text) => {
-    const trimmed = (text !== undefined ? text : inputMessage).trim();
+    const trimmed = (text !== undefined ? text : inputMessage)
+      .trim()
+      .slice(0, MAX_MESSAGE_CHARS);
     if (!trimmed || isLoading) return;
 
     setInputMessage("");
@@ -182,7 +154,7 @@ function Chatbot() {
       setMessages((prev) => [...prev, botMsg]);
       speakText(reply);
     } catch (err) {
-      setError(CHAT_API_URL ? "Could not reach AI. Check your connection and try again." : err.message);
+      setError(err.message);
     } finally {
       setIsLoading(false);
     }
@@ -291,7 +263,7 @@ function Chatbot() {
               onKeyDown={handleKeyDown}
               placeholder={isListening ? "🎤 Listening..." : "Ask me anything about finance..."}
               disabled={isLoading || isListening}
-              maxLength={500}
+              maxLength={MAX_MESSAGE_CHARS}
             />
             <div className="voice-controls">
               {recognitionRef.current && (

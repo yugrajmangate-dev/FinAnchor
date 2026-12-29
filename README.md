@@ -163,3 +163,12 @@ This section has moved here: [https://facebook.github.io/create-react-app/docs/d
 ### `npm run build` fails to minify
 
 This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+
+## Chat assistant
+
+The browser calls `/api/chat`, a Vercel function in `api/chat.js`, which sends the message to Groq.
+Set `GROQ_API_KEY` in Vercel under **Settings → Environment Variables**, then redeploy. Without it
+the assistant says that it is switched off. `npm start` does not run the function; use `vercel dev`.
+
+Test the function with `npm run test:api`. The limit of 20 messages in 10 minutes is counted
+separately by each running copy of the function, so also set a spending limit in the Groq console.
